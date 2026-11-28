@@ -1,131 +1,448 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es-MX">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Intérprete LSM OTG</title>
-  <script src="https://jsdelivr.net" crossorigin="anonymous"></script>
-  <script src="https://jsdelivr.net" crossorigin="anonymous"></script>
-  <script src="https://jsdelivr.net" crossorigin="anonymous"></script>
-  <style>
-    body { font-family: Arial, sans-serif; background: #121212; color: #fff; text-align: center; padding: 15px; margin: 0; }
-    video { display: none; }
-    canvas { width: 100%; max-width: 380px; border-radius: 12px; border: 2px solid #00e676; margin-top: 10px; }
-    .caja { background: #1e1e1e; padding: 15px; border-radius: 10px; margin-top: 15px; }
-    #palabra { font-size: 26px; font-weight: bold; color: #00e676; letter-spacing: 2px; min-height: 32px; margin-top: 8px; }
-    button { background: #00e676; color: #000; border: none; padding: 12px 18px; font-size: 15px; font-weight: bold; border-radius: 8px; margin: 5px; }
-    button.rojo { background: #ff5252; color: #fff; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>Intérprete LSM portátil</title>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1675466124/drawing_utils.js" crossorigin="anonymous"></script>
+<script src="js/usbserial.js"></script>
+<script src="js/clasificador.js"></script>
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --line:#334155; --txt:#e2e8f0; --mut:#94a3b8; --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; --acc:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,Roboto,sans-serif; background:var(--bg); color:var(--txt); }
+  header { display:flex; align-items:center; gap:.5rem; padding:.6rem .8rem; background:var(--panel); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
+  header h1 { font-size:1rem; margin:0; flex:1; }
+  .dot { width:.7rem; height:.7rem; border-radius:50%; background:var(--bad); display:inline-block; }
+  .dot.on { background:var(--ok); }
+  button { background:#334155; color:var(--txt); border:1px solid #475569; border-radius:.5rem; padding:.55rem .8rem; font-size:.95rem; }
+  button.pri { background:#0369a1; border-color:#0284c7; }
+  button.sel { background:#15803d; border-color:#22c55e; }
+  button:disabled { opacity:.5; }
+  main { max-width:760px; margin:0 auto; padding:.6rem; }
+  .stage { position:relative; width:100%; aspect-ratio:4/3; background:#000; border-radius:.7rem; overflow:hidden; }
+  video, canvas.ov { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .mirror { transform:scaleX(-1); }
+  .badge { position:absolute; top:.5rem; left:.5rem; font-size:3.2rem; font-weight:800; background:rgba(15,23,42,.75); border-radius:.6rem; min-width:4.2rem; text-align:center; padding:.1rem .5rem; }
+  .meta { position:absolute; top:.6rem; right:.6rem; font-size:.8rem; background:rgba(15,23,42,.75); padding:.3rem .5rem; border-radius:.4rem; text-align:right; }
+  .bar { position:absolute; left:0; bottom:0; height:.5rem; background:var(--acc); width:0; transition:width .08s linear; }
+  .out { background:var(--panel); border-radius:.7rem; padding:.7rem; margin:.6rem 0; border:1px solid var(--line); }
+  .word { font-size:2rem; font-weight:700; letter-spacing:.15rem; min-height:2.6rem; font-family:ui-monospace,monospace; }
+  .sent { color:var(--mut); min-height:1.3rem; }
+  .row { display:flex; flex-wrap:wrap; gap:.4rem; margin:.4rem 0; }
+  .tabs { display:flex; gap:.3rem; margin:.6rem 0 .3rem; }
+  .tabs button { flex:1; }
+  .tab { display:none; } .tab.act { display:block; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(3.1rem,1fr)); gap:.3rem; }
+  .grid button { padding:.4rem 0; font-weight:700; position:relative; }
+  .grid button small { display:block; font-weight:400; font-size:.65rem; color:var(--mut); }
+  .grid button.dyn::after { content:'↻'; position:absolute; top:1px; right:4px; font-size:.7rem; color:var(--warn); }
+  pre.log { background:#020617; border-radius:.5rem; padding:.5rem; font-size:.75rem; max-height:15rem; overflow:auto; white-space:pre-wrap; margin:.3rem 0; }
+  label { font-size:.85rem; color:var(--mut); display:flex; align-items:center; gap:.4rem; }
+  input[type=range] { flex:1; }
+  input[type=text] { flex:1; background:#020617; color:var(--txt); border:1px solid var(--line); border-radius:.4rem; padding:.5rem; font-size:1rem; }
+  .lcd { font-family:ui-monospace,monospace; background:#1e3a8a; color:#dbeafe; padding:.4rem .6rem; border-radius:.3rem; display:inline-block; line-height:1.3; white-space:pre; border:3px solid #111; }
+  .hint { font-size:.8rem; color:var(--mut); }
+  table { width:100%; font-size:.8rem; border-collapse:collapse; } td { padding:.15rem .3rem; border-bottom:1px solid var(--line); }
+</style>
 </head>
 <body>
+<header>
+  <span class="dot" id="usbDot"></span>
+  <h1>Intérprete LSM</h1>
+  <button id="btnUsb" class="pri">Conectar Arduino</button>
+</header>
 
-  <h3>Intérprete LSM + Arduino OTG</h3>
-  <button id="btnOTG">🔌 1. Conectar Arduino OTG</button>
-  <button id="btnBorrar" class="rojo">🗑️ Borrar</button>
-
-  <div>
-    <video id="video"></video>
-    <canvas id="canvas" width="380" height="280"></canvas>
+<main>
+  <div class="stage" id="stage">
+    <video id="video" playsinline muted></video>
+    <canvas id="canvas" class="ov"></canvas>
+    <div class="badge" id="badge">–</div>
+    <div class="meta" id="meta">cámara apagada</div>
+    <div class="bar" id="bar"></div>
   </div>
 
-  <div class="caja">
-    <div>Seña actual: <strong id="senaLive">-</strong></div>
-    <div id="palabra"></div>
+  <div class="row">
+    <button id="btnCam" class="pri">▶ Iniciar cámara</button>
+    <button id="btnFlip">⟲ Cambiar cámara</button>
   </div>
+
+  <div class="out">
+    <div class="word" id="word"></div>
+    <div class="sent" id="sent"></div>
+    <div class="row">
+      <button id="btnSpace">␣ Terminar palabra</button>
+      <button id="btnBack">⌫ Borrar letra</button>
+      <button id="btnSpeak">🔊 Repetir</button>
+      <button id="btnClear">✕ Limpiar</button>
+    </div>
+    <div class="lcd" id="lcdPreview">
+                </div>
+    <span class="hint"> ← vista previa de la LCD 16×2</span>
+  </div>
+
+  <div class="tabs">
+    <button data-tab="tAjustes" class="sel">Ajustes</button>
+    <button data-tab="tEntrenar">Entrenar A–Z</button>
+    <button data-tab="tDiag">Diagnóstico USB</button>
+  </div>
+
+  <!-- AJUSTES -->
+  <section class="tab act" id="tAjustes">
+    <div class="out">
+      <label>Mantener seña <input type="range" id="rHold" min="500" max="2500" step="100" value="1200"><b id="vHold">1.2 s</b></label>
+      <label>Fin de palabra sin mano <input type="range" id="rGap" min="800" max="4000" step="100" value="1500"><b id="vGap">1.5 s</b></label>
+      <label>Confianza mínima <input type="range" id="rConf" min="0.4" max="0.95" step="0.05" value="0.6"><b id="vConf">0.60</b></label>
+      <label>Distancia máxima <input type="range" id="rThr" min="0.4" max="5" step="0.05" value="2.5"><b id="vThr">2.50</b></label>
+      <label>Peso del movimiento <input type="range" id="rMot" min="0" max="3" step="0.1" value="1"><b id="vMot">1.0</b></label>
+      <label><input type="checkbox" id="cTtsWord" checked> Decir cada palabra al terminarla</label>
+      <label><input type="checkbox" id="cTtsLetter"> Decir cada letra</label>
+      <label>Voz <select id="sVoice" style="flex:1"></select></label>
+      <label>Velocidad <input type="range" id="rRate" min="0.6" max="1.4" step="0.05" value="0.95"><b id="vRate">0.95</b></label>
+    </div>
+  </section>
+
+  <!-- ENTRENAR -->
+  <section class="tab" id="tEntrenar">
+    <div class="out">
+      <p class="hint">1) Toca una letra · 2) pulsa <b>Grabar</b> · 3) haz la seña (las marcadas con ↻ llevan movimiento: repítelo varias veces) · graba ~40 ejemplos por letra, moviendo un poco la mano (distancia, giro) para que generalice.</p>
+      <div class="grid" id="grid"></div>
+      <div class="row">
+        <button id="btnRec" class="pri">● Grabar <span id="recLabel">A</span> (3 s)</button>
+        <button id="btnDelLabel">Borrar ejemplos de la letra</button>
+      </div>
+      <div class="row">
+        <button id="btnEval">Evaluar precisión</button>
+        <button id="btnExport">⬇ Exportar modelo</button>
+        <label style="flex:0"><button id="btnImport">⬆ Importar</button></label>
+        <input type="file" id="fileImp" accept=".json,application/json" hidden>
+        <button id="btnDelAll">Borrar todo</button>
+      </div>
+      <div id="evalOut" class="hint"></div>
+    </div>
+  </section>
+
+  <!-- DIAGNÓSTICO -->
+  <section class="tab" id="tDiag">
+    <div class="out">
+      <div class="row">
+        <button id="btnPing">PING</button>
+        <button id="btnTestLcd">Prueba LCD</button>
+        <button id="btnLcdClear">CLEAR</button>
+        <button id="btnUsbOff">Desconectar</button>
+      </div>
+      <div class="row"><input type="text" id="txtSend" placeholder="Texto a enviar a la LCD"><button id="btnSend">Enviar</button></div>
+      <pre class="log" id="log"></pre>
+    </div>
+  </section>
+</main>
 
 <script>
-  let port, writer;
-  let textoTotal = "";
-  let candidata = "";
-  let inicioTiempo = 0;
-  const ESPERA_MS = 1200;
+'use strict';
+const $ = id => document.getElementById(id);
+const logEl = $('log');
+function log(t) {
+  const ts = new Date().toLocaleTimeString();
+  logEl.textContent += `[${ts}] ${t}\n`;
+  logEl.scrollTop = logEl.scrollHeight;
+  console.log(t);
+}
 
-  document.getElementById('btnOTG').addEventListener('click', async () => {
-    try {
-      port = await navigator.serial.requestPort();
-      await port.open({ baudRate: 9600 });
-      writer = port.writable.getWriter();
-      alert("¡Conectado al Arduino Uno!");
-    } catch (e) {
-      alert("Error OTG: " + e);
-    }
-  });
+/* ===================== Ajustes persistentes ===================== */
+const S = Object.assign({ hold:1200, gap:1500, conf:0.6, thr:2.5, mot:1, ttsWord:true, ttsLetter:false, voice:'', rate:0.95, facing:'user' },
+  JSON.parse(localStorage.getItem('lsm.ajustes') || '{}'));
+const saveS = () => localStorage.setItem('lsm.ajustes', JSON.stringify(S));
+function bindRange(id, key, fmt) {
+  const r = $('r' + id), v = $('v' + id);
+  r.value = S[key]; v.textContent = fmt(S[key]);
+  r.oninput = () => { S[key] = parseFloat(r.value); v.textContent = fmt(S[key]); saveS(); applyModelSettings(); };
+}
+bindRange('Hold', 'hold', x => (x / 1000).toFixed(1) + ' s');
+bindRange('Gap', 'gap', x => (x / 1000).toFixed(1) + ' s');
+bindRange('Conf', 'conf', x => x.toFixed(2));
+bindRange('Thr', 'thr', x => x.toFixed(2));
+bindRange('Mot', 'mot', x => x.toFixed(1));
+bindRange('Rate', 'rate', x => x.toFixed(2));
+$('cTtsWord').checked = S.ttsWord; $('cTtsWord').onchange = e => { S.ttsWord = e.target.checked; saveS(); };
+$('cTtsLetter').checked = S.ttsLetter; $('cTtsLetter').onchange = e => { S.ttsLetter = e.target.checked; saveS(); };
 
-  async function mandarArduino(msg) {
-    if (writer) {
-      const encoder = new TextEncoder();
-      await writer.write(encoder.encode(msg + "\n"));
-    }
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('sel', x === b));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('act', t.id === b.dataset.tab));
+});
+
+/* ===================== Voz (Text-to-Speech) ===================== */
+let voices = [];
+function loadVoices() {
+  voices = speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith('es'));
+  const rank = v => (v.lang === 'es-MX' ? 0 : v.lang === 'es-US' ? 1 : v.lang.startsWith('es-4') ? 2 : 3);
+  voices.sort((a, b) => rank(a) - rank(b));
+  $('sVoice').innerHTML = voices.map(v => `<option value="${v.voiceURI}">${v.name} (${v.lang})</option>`).join('') || '<option>(voz del sistema)</option>';
+  if (S.voice) $('sVoice').value = S.voice;
+}
+if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+$('sVoice').onchange = e => { S.voice = e.target.value; saveS(); };
+function speak(text) {
+  if (!('speechSynthesis' in window) || !text) return;
+  const u = new SpeechSynthesisUtterance(text.toLowerCase());
+  const v = voices.find(x => x.voiceURI === $('sVoice').value) || voices[0];
+  if (v) u.voice = v;
+  u.lang = v ? v.lang : 'es-MX';
+  u.rate = S.rate;
+  speechSynthesis.cancel();            // Chrome Android a veces se "atora": cancelar antes de hablar
+  speechSynthesis.speak(u);
+}
+const LETTER_NAMES = { A:'a',B:'be',C:'ce',D:'de',E:'e',F:'efe',G:'ge',H:'hache',I:'i',J:'jota',K:'ka',L:'ele',M:'eme',N:'ene','Ñ':'eñe',O:'o',P:'pe',Q:'cu',R:'erre',S:'ese',T:'te',U:'u',V:'uve',W:'doble u',X:'equis',Y:'ye',Z:'zeta' };
+
+/* ===================== Texto + LCD ===================== */
+let word = '', sentence = '';
+const pad16 = s => (s + ' '.repeat(16)).slice(0, 16);
+function lcdLines() {
+  const top = word ? pad16(word.length > 16 ? word.slice(-16) : word) : pad16(sentence ? 'Listo' : 'Haz una seña');
+  const tail = sentence.trim();
+  const bottom = pad16(tail.length > 16 ? tail.slice(-16) : tail);
+  return [top, bottom];
+}
+let lcdTimer = null, lastSent = ['', ''];
+function render() {
+  $('word').textContent = word || ' ';
+  $('sent').textContent = sentence;
+  const [a, b] = lcdLines();
+  $('lcdPreview').textContent = a + '\n' + b;
+  // limitar envíos: 9600 bps ≈ 1 ms/byte, agrupar cambios cada 120 ms
+  clearTimeout(lcdTimer);
+  lcdTimer = setTimeout(sendLcd, 120);
+}
+function sendLcd() {
+  if (!port.connected) return;
+  const [a, b] = lcdLines();
+  if (a !== lastSent[0]) port.writeLine('1:' + a);
+  if (b !== lastSent[1]) port.writeLine('2:' + b);
+  lastSent = [a, b];
+}
+function addLetter(L) {
+  word += L;
+  if (S.ttsLetter) speak(LETTER_NAMES[L] || L);
+  if (navigator.vibrate) navigator.vibrate(40);
+  render();
+}
+function finishWord() {
+  if (!word) return;
+  sentence = (sentence + ' ' + word).trim();
+  if (sentence.length > 64) sentence = sentence.slice(-64);
+  if (S.ttsWord) speak(word);
+  word = '';
+  render();
+}
+$('btnSpace').onclick = finishWord;
+$('btnBack').onclick = () => { word = word.slice(0, -1); render(); };
+$('btnSpeak').onclick = () => speak(word || sentence);
+$('btnClear').onclick = () => { word = ''; sentence = ''; lastSent = ['', '']; if (port.connected) port.writeLine('CLEAR'); render(); };
+
+/* ===================== USB ===================== */
+const port = new UsbSerial({
+  baudRate: 9600,
+  onLog: log,
+  onLine: l => log('⇐ ' + l),
+  onState: on => {
+    $('usbDot').classList.toggle('on', on);
+    $('btnUsb').textContent = on ? 'Arduino ✓' : 'Conectar Arduino';
+    if (on) { lastSent = ['', '']; setTimeout(sendLcd, 50); }
   }
-
-  document.getElementById('btnBorrar').addEventListener('click', () => {
-    textoTotal = "";
-    document.getElementById('palabra').innerText = "";
-    mandarArduino("CLEAR");
-  });
-
-  function detectarSena(lm) {
-    const indice  = lm[8].y < lm[6].y;
-    const medio   = lm[12].y < lm[10].y;
-    const anular  = lm[16].y < lm[14].y;
-    const menique = lm[20].y < lm[18].y;
-    const pulgar  = lm[4].x < lm[3].x;
-
-    if (indice && medio && anular && menique) return "ESPACIO";
-    if (indice && medio && !anular && !menique && !pulgar) return "H";
-    if (Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) < 0.05 && medio) return "O";
-    if (indice && !medio && !anular && !menique && pulgar) return "L";
-    if (!indice && !medio && !anular && !menique && pulgar) return "A";
-    if (!indice && !medio && !anular && !menique && !pulgar) return "E";
-    if (!indice && !medio && !anular && menique) return "I";
-
-    return "";
+});
+async function usbConnect() {
+  try {
+    if (!UsbSerial.supported) { log('❌ WebUSB no disponible. Requisitos: Chrome Android, página HTTPS, no en modo incógnito de algunas versiones.'); return; }
+    await port.connect();
+  } catch (e) {
+    if (e.name === 'NotFoundError') log('Selección cancelada o no apareció el Arduino (¿cable OTG/datos? ¿OTG activado en Ajustes?).');
+    else log('❌ ' + e.message);
   }
+}
+$('btnUsb').onclick = usbConnect;
+$('btnUsbOff').onclick = () => port.disconnect();
+$('btnPing').onclick = () => port.writeLine('PING');
+$('btnLcdClear').onclick = () => { port.writeLine('CLEAR'); lastSent = ['', '']; };
+$('btnTestLcd').onclick = () => { port.writeLine('1:Prueba LCD Ñ 123'); port.writeLine('2:' + new Date().toLocaleTimeString()); lastSent = ['', '']; };
+$('btnSend').onclick = () => { const t = $('txtSend').value; if (t) { port.writeLine(t); log('⇒ ' + t); lastSent = ['', '']; } };
+// reabrir automáticamente un Arduino ya autorizado
+port.reconnect().then(ok => ok && log('Reconectado automáticamente.')).catch(e => log('Auto-reconexión: ' + e.message));
+log('WebUSB ' + (UsbSerial.supported ? 'disponible' : 'NO disponible') + ' · ' + navigator.userAgent);
 
-  const video = document.getElementById('video');
-  const canvas = document.getElementById('canvas');
-  const ctx = canvas.getContext('2d');
-
-  const hands = new Hands({ locateFile: (f) => `https://jsdelivr.net{f}` });
-  hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.7 });
-
-  hands.onResults((res) => {
-    ctx.save();
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(res.image, 0, 0, canvas.width, canvas.height);
-
-    if (res.multiHandLandmarks && res.multiHandLandmarks.length > 0) {
-      const lm = res.multiHandLandmarks[0];
-      drawConnectors(ctx, lm, HAND_CONNECTIONS, { color: '#00e676', lineWidth: 3 });
-      drawLandmarks(ctx, lm, { color: '#ff5252', lineWidth: 1 });
-
-      const letra = detectarSena(lm);
-      document.getElementById('senaLive').innerText = letra || "-";
-
-      if (letra !== "" && letra === candidata) {
-        if (Date.now() - inicioTiempo > ESPERA_MS) {
-          if (letra === "ESPACIO") {
-            textoTotal += " ";
-          } else {
-            textoTotal += letra;
-          }
-          document.getElementById('palabra').innerText = textoTotal;
-          mandarArduino(textoTotal);
-          inicioTiempo = Date.now() + 1000;
-        }
-      } else {
-        candidata = letra;
-        inicioTiempo = Date.now();
-      }
+/* ===================== Modelo ===================== */
+const knn = new LSM.KnnLSM();
+const feat = new LSM.Featurizer();
+function applyModelSettings() { knn.threshold = S.thr; knn.motionWeight = S.mot; }
+function saveModel() {
+  try { localStorage.setItem('lsm.modelo', JSON.stringify(knn.toJSON())); }
+  catch (e) { log('No se pudo guardar el modelo en el navegador: ' + e.message + ' (exporta el JSON).'); }
+}
+async function loadModel() {
+  const local = localStorage.getItem('lsm.modelo');
+  try {
+    if (local) { knn.load(JSON.parse(local)); log(`Modelo local: ${knn.size} ejemplos.`); }
+    else {
+      const r = await fetch('modelo_lsm.json', { cache: 'no-cache' });
+      if (r.ok) { knn.load(await r.json()); log(`Modelo del repositorio: ${knn.size} ejemplos.`); S.thr = knn.threshold; $('rThr').value = S.thr; $('vThr').textContent = S.thr.toFixed(2); }
+      else log('Sin modelo: entra a "Entrenar A–Z" para grabar las letras.');
     }
-    ctx.restore();
-  });
+  } catch (e) { log('Modelo: ' + e.message); }
+  applyModelSettings();
+  buildGrid();
+}
 
-  const cam = new Camera(video, {
-    onFrame: async () => { await hands.send({ image: video }); },
-    width: 380, height: 280
-  });
-  cam.start();
+/* ===================== Entrenamiento ===================== */
+let trainLabel = 'A', recUntil = 0, recCountdown = 0;
+const ALL_LABELS = LSM.LETRAS.concat(Object.keys(LSM.ESPECIALES));
+function buildGrid() {
+  $('grid').innerHTML = ALL_LABELS.map(l => {
+    const name = LSM.ESPECIALES[l] || l;
+    return `<button data-l="${l}" class="${l === trainLabel ? 'sel' : ''} ${LSM.DINAMICAS.has(l) ? 'dyn' : ''}">${l.startsWith('_') ? (l === '_ESP' ? '␣' : '⌫') : l}<small>${knn.count(l)}</small></button>`;
+  }).join('');
+  $('grid').querySelectorAll('button').forEach(b => b.onclick = () => { trainLabel = b.dataset.l; $('recLabel').textContent = LSM.ESPECIALES[trainLabel] || trainLabel; buildGrid(); });
+}
+$('btnRec').onclick = () => {
+  if (!camOn) { log('Inicia la cámara primero.'); return; }
+  recCountdown = performance.now() + 1500;   // 1.5 s para acomodar la mano
+  recUntil = recCountdown + 3000;
+  feat.reset();
+};
+$('btnDelLabel').onclick = () => { if (confirm('¿Borrar los ejemplos de ' + trainLabel + '?')) { knn.clear(trainLabel); saveModel(); buildGrid(); } };
+$('btnDelAll').onclick = () => { if (confirm('¿Borrar TODO el modelo?')) { knn.clear(); saveModel(); buildGrid(); } };
+$('btnEval').onclick = () => {
+  $('evalOut').textContent = 'Evaluando…';
+  setTimeout(() => {
+    const r = knn.evaluate();
+    const rows = Object.entries(r.per).map(([l, p]) => `<tr><td>${LSM.ESPECIALES[l] || l}</td><td>${p.ok}/${p.n}</td><td>${(100 * p.ok / p.n).toFixed(0)}%</td></tr>`).join('');
+    $('evalOut').innerHTML = `<p>Precisión leave-one-out: <b>${(100 * r.accuracy).toFixed(1)}%</b> sobre ${r.n} ejemplos. Umbral de distancia sugerido: <b>${r.suggestedThreshold}</b>
+      <button id="btnUseThr">Usar</button></p>
+      <p>Confusiones más comunes: ${r.confusions.map(c => c[0] + ' (' + c[1] + ')').join(', ') || 'ninguna'}</p><table>${rows}</table>`;
+    $('btnUseThr').onclick = () => { S.thr = r.suggestedThreshold; $('rThr').value = S.thr; $('vThr').textContent = S.thr.toFixed(2); saveS(); applyModelSettings(); knn.threshold = S.thr; saveModel(); };
+  }, 30);
+};
+$('btnExport').onclick = () => {
+  knn.threshold = S.thr;
+  const blob = new Blob([JSON.stringify(knn.toJSON())], { type: 'application/json' });
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'modelo_lsm.json' });
+  a.click(); URL.revokeObjectURL(a.href);
+};
+$('btnImport').onclick = () => $('fileImp').click();
+$('fileImp').onchange = async e => {
+  try { knn.load(JSON.parse(await e.target.files[0].text())); saveModel(); buildGrid(); log(`Importados ${knn.size} ejemplos.`); }
+  catch (err) { log('Importar: ' + err.message); }
+};
+
+/* ===================== Cámara + MediaPipe ===================== */
+const video = $('video'), canvas = $('canvas'), ctx = canvas.getContext('2d');
+let camOn = false, stream = null, busy = false, wakeLock = null;
+const hands = new Hands({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${f}` });
+hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.6 });
+hands.onResults(onResults);
+
+async function startCam() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: S.facing, width: { ideal: 640 }, height: { ideal: 480 } } });
+  video.srcObject = stream;
+  await video.play();
+  const mirror = S.facing === 'user';
+  video.classList.toggle('mirror', mirror); canvas.classList.toggle('mirror', mirror);
+  camOn = true;
+  $('btnCam').textContent = '■ Detener cámara';
+  try { wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {}
+  // "desbloquear" la voz con este toque del usuario (Chrome Android lo exige)
+  if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }
+  requestAnimationFrame(loop);
+}
+function stopCam() {
+  camOn = false;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+  $('btnCam').textContent = '▶ Iniciar cámara';
+  if (wakeLock) wakeLock.release().catch(() => {});
+}
+$('btnCam').onclick = () => (camOn ? stopCam() : startCam().catch(e => log('Cámara: ' + e.message)));
+$('btnFlip').onclick = () => { S.facing = S.facing === 'user' ? 'environment' : 'user'; saveS(); feat.reset(); if (camOn) startCam().catch(e => log('Cámara: ' + e.message)); };
+
+async function loop() {
+  if (!camOn) return;
+  if (!busy && video.readyState >= 2) {
+    busy = true;
+    try { await hands.send({ image: video }); } catch (e) { log('MediaPipe: ' + e.message); }
+    busy = false;
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ===================== Lógica de deletreo ===================== */
+let cand = null, candStart = 0, candDone = false, lastHand = 0, fps = 0, lastT = 0;
+
+function onResults(res) {
+  const now = performance.now();
+  fps = 0.9 * fps + 0.1 * (1000 / Math.max(1, now - lastT)); lastT = now;
+  const W = canvas.width = video.videoWidth || 640, H = canvas.height = video.videoHeight || 480;
+  ctx.clearRect(0, 0, W, H);
+
+  if (recUntil && now >= recUntil) {        // fin de la grabación
+    recUntil = 0; saveModel(); buildGrid();
+    log(`Grabados ejemplos de ${trainLabel}: total ${knn.count(trainLabel)}`);
+  }
+  const lm = res.multiHandLandmarks && res.multiHandLandmarks[0];
+  if (!lm) {
+    feat.reset();
+    $('badge').textContent = recUntil > now ? '…' : '–';
+    $('meta').textContent = `sin mano · ${fps.toFixed(0)} fps`;
+    $('bar').style.width = '0';
+    cand = null; candDone = false;
+    if (word && lastHand && now - lastHand > S.gap) { finishWord(); lastHand = 0; }
+    return;
+  }
+  lastHand = now;
+  drawConnectors(ctx, lm, HAND_CONNECTIONS, { color: '#38bdf8', lineWidth: 3 });
+  drawLandmarks(ctx, lm, { color: '#f8fafc', lineWidth: 1, radius: 3 });
+
+  const isLeft = res.multiHandedness && res.multiHandedness[0] && res.multiHandedness[0].label === 'Left';
+  const vec = feat.compute(lm, W / H, isLeft, now);
+
+  // --- grabación de ejemplos ---
+  if (recUntil > now) {
+    if (now < recCountdown) {
+      $('badge').textContent = Math.ceil((recCountdown - now) / 500);
+      $('meta').textContent = 'prepárate: ' + (LSM.ESPECIALES[trainLabel] || trainLabel);
+    } else {
+      knn.add(trainLabel, vec);
+      $('badge').textContent = '●' + (LSM.ESPECIALES[trainLabel] ? '' : trainLabel);
+      $('meta').textContent = `grabando ${knn.count(trainLabel)} ejemplos`;
+      $('bar').style.width = (100 * (1 - (recUntil - now) / 3000)) + '%';
+    }
+    return;
+  }
+  if (!knn.size) { $('badge').textContent = '?'; $('meta').textContent = 'entrena el modelo'; return; }
+
+  // --- reconocimiento ---
+  const p = knn.predict(vec);
+  const ok = p.label && p.conf >= S.conf && p.dist <= S.thr;
+  const shown = p.label ? (LSM.ESPECIALES[p.label] ? (p.label === '_ESP' ? '␣' : '⌫') : p.label) : '?';
+  $('badge').textContent = ok ? shown : '?';
+  $('badge').style.color = ok ? '#f8fafc' : '#64748b';
+  $('meta').innerHTML = `${shown} ${(p.conf * 100).toFixed(0)}% · d=${p.dist.toFixed(2)}<br>${fps.toFixed(0)} fps`;
+
+  if (!ok) { cand = null; candDone = false; $('bar').style.width = '0'; return; }
+  if (p.label !== cand) { cand = p.label; candStart = now; candDone = false; }
+  const prog = Math.min(1, (now - candStart) / S.hold);
+  $('bar').style.width = (candDone ? 100 : prog * 100) + '%';
+  $('bar').style.background = candDone ? 'var(--ok)' : 'var(--acc)';
+  if (!candDone && prog >= 1) {
+    candDone = true;                         // para repetir la misma letra (LL, RR) cambia de forma o baja la mano
+    if (cand === '_ESP') finishWord();
+    else if (cand === '_BOR') { word = word.slice(0, -1); render(); }
+    else addLetter(cand);
+  }
+}
+
+render();
+loadModel();
 </script>
 </body>
 </html>
