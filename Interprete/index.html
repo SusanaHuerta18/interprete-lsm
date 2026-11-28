@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Intérprete LSM OTG</title>
+  <script src="https://jsdelivr.net" crossorigin="anonymous"></script>
+  <script src="https://jsdelivr.net" crossorigin="anonymous"></script>
+  <script src="https://jsdelivr.net" crossorigin="anonymous"></script>
+  <style>
+    body { font-family: Arial, sans-serif; background: #121212; color: #fff; text-align: center; padding: 15px; margin: 0; }
+    video { display: none; }
+    canvas { width: 100%; max-width: 380px; border-radius: 12px; border: 2px solid #00e676; margin-top: 10px; }
+    .caja { background: #1e1e1e; padding: 15px; border-radius: 10px; margin-top: 15px; }
+    #palabra { font-size: 26px; font-weight: bold; color: #00e676; letter-spacing: 2px; min-height: 32px; margin-top: 8px; }
+    button { background: #00e676; color: #000; border: none; padding: 12px 18px; font-size: 15px; font-weight: bold; border-radius: 8px; margin: 5px; }
+    button.rojo { background: #ff5252; color: #fff; }
+  </style>
+</head>
+<body>
+
+  <h3>Intérprete LSM + Arduino OTG</h3>
+  <button id="btnOTG">🔌 1. Conectar Arduino OTG</button>
+  <button id="btnBorrar" class="rojo">🗑️ Borrar</button>
+
+  <div>
+    <video id="video"></video>
+    <canvas id="canvas" width="380" height="280"></canvas>
+  </div>
+
+  <div class="caja">
+    <div>Seña actual: <strong id="senaLive">-</strong></div>
+    <div id="palabra"></div>
+  </div>
+
+<script>
+  let port, writer;
+  let textoTotal = "";
+  let candidata = "";
+  let inicioTiempo = 0;
+  const ESPERA_MS = 1200;
+
+  document.getElementById('btnOTG').addEventListener('click', async () => {
+    try {
+      port = await navigator.serial.requestPort();
+      await port.open({ baudRate: 9600 });
+      writer = port.writable.getWriter();
+      alert("¡Conectado al Arduino Uno!");
+    } catch (e) {
+      alert("Error OTG: " + e);
+    }
+  });
+
+  async function mandarArduino(msg) {
+    if (writer) {
+      const encoder = new TextEncoder();
+      await writer.write(encoder.encode(msg + "\n"));
+    }
+  }
+
+  document.getElementById('btnBorrar').addEventListener('click', () => {
+    textoTotal = "";
+    document.getElementById('palabra').innerText = "";
+    mandarArduino("CLEAR");
+  });
+
+  function detectarSena(lm) {
+    const indice  = lm[8].y < lm[6].y;
+    const medio   = lm[12].y < lm[10].y;
+    const anular  = lm[16].y < lm[14].y;
+    const menique = lm[20].y < lm[18].y;
+    const pulgar  = lm[4].x < lm[3].x;
+
+    if (indice && medio && anular && menique) return "ESPACIO";
+    if (indice && medio && !anular && !menique && !pulgar) return "H";
+    if (Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) < 0.05 && medio) return "O";
+    if (indice && !medio && !anular && !menique && pulgar) return "L";
+    if (!indice && !medio && !anular && !menique && pulgar) return "A";
+    if (!indice && !medio && !anular && !menique && !pulgar) return "E";
+    if (!indice && !medio && !anular && menique) return "I";
+
+    return "";
+  }
+
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+
+  const hands = new Hands({ locateFile: (f) => `https://jsdelivr.net{f}` });
+  hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.7 });
+
+  hands.onResults((res) => {
+    ctx.save();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(res.image, 0, 0, canvas.width, canvas.height);
+
+    if (res.multiHandLandmarks && res.multiHandLandmarks.length > 0) {
+      const lm = res.multiHandLandmarks[0];
+      drawConnectors(ctx, lm, HAND_CONNECTIONS, { color: '#00e676', lineWidth: 3 });
+      drawLandmarks(ctx, lm, { color: '#ff5252', lineWidth: 1 });
+
+      const letra = detectarSena(lm);
+      document.getElementById('senaLive').innerText = letra || "-";
+
+      if (letra !== "" && letra === candidata) {
+        if (Date.now() - inicioTiempo > ESPERA_MS) {
+          if (letra === "ESPACIO") {
+            textoTotal += " ";
+          } else {
+            textoTotal += letra;
+          }
+          document.getElementById('palabra').innerText = textoTotal;
+          mandarArduino(textoTotal);
+          inicioTiempo = Date.now() + 1000;
+        }
+      } else {
+        candidata = letra;
+        inicioTiempo = Date.now();
+      }
+    }
+    ctx.restore();
+  });
+
+  const cam = new Camera(video, {
+    onFrame: async () => { await hands.send({ image: video }); },
+    width: 380, height: 280
+  });
+  cam.start();
+</script>
+</body>
+</html>
