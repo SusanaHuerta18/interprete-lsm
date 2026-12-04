@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
 <title>Intérprete LSM portátil</title>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1675466124/drawing_utils.js" crossorigin="anonymous"></script>
@@ -56,6 +58,12 @@
 </header>
 
 <main>
+  <div class="out" id="offlineHelp">
+    <b>Preparación para uso sin internet</b>
+    <div class="hint" id="offlineStatus">Abre esta app con internet, inicia la cámara y espera a que aparezcan los puntos de la mano. Después recarga la página una vez para guardar los recursos externos.</div>
+    <div class="row"><button id="btnOffline" type="button">Preparar modo sin internet</button></div>
+  </div>
+
   <div class="stage" id="stage">
     <video id="video" playsinline muted></video>
     <canvas id="canvas" class="ov"></canvas>
@@ -443,6 +451,36 @@ function onResults(res) {
 
 render();
 loadModel();
+
+/* ===================== Preparación sin conexión ===================== */
+const offlineStatus = $('offlineStatus');
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('./service-worker.js').then(async registration => {
+    await navigator.serviceWorker.ready;
+    offlineStatus.textContent = navigator.serviceWorker.controller
+      ? 'App controlada por el almacenamiento offline. Inicia cámara con internet para guardar MediaPipe; luego recarga y prueba en modo avión.'
+      : 'Soporte offline instalado. Recarga esta página con internet para activar el almacenamiento; después inicia la cámara y espera a que detecte la mano.';
+  }).catch(error => {
+    offlineStatus.textContent = 'No se pudo preparar el modo sin internet: ' + error.message;
+  });
+} else {
+  offlineStatus.textContent = 'El modo sin internet requiere abrir la app desde su dirección HTTPS (GitHub Pages), no como archivo local.';
+}
+$('btnOffline').onclick = async () => {
+  if (!('serviceWorker' in navigator) || location.protocol !== 'https:') {
+    offlineStatus.textContent = 'Abre la versión publicada por HTTPS para preparar el modo sin internet.';
+    return;
+  }
+  try {
+    await navigator.serviceWorker.register('./service-worker.js');
+    await navigator.serviceWorker.ready;
+    offlineStatus.textContent = navigator.serviceWorker.controller
+      ? 'Ahora inicia la cámara con internet, espera a que aparezcan los puntos y prueba luego en modo avión.'
+      : 'Soporte instalado. Recarga esta página con internet; luego inicia la cámara y espera a que aparezcan los puntos.';
+  } catch (error) {
+    offlineStatus.textContent = 'Error preparando el modo sin internet: ' + error.message;
+  }
+};
 </script>
 </body>
 </html>
