@@ -1,7 +1,7 @@
 /* Offline cache for the LSM interpreter. Keep APP_CACHE versioned when files change. */
 'use strict';
 
-const APP_CACHE = 'interprete-lsm-v3';
+const APP_CACHE = 'interprete-lsm-v4';
 const CDN_CACHE = 'interprete-lsm-cdn-v3';
 const scopeUrl = new URL(self.registration.scope);
 const appFiles = [
