@@ -14,7 +14,7 @@
 <script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-database-compat.js"></script>
-<script src="js/firebase-sync.js?v=public-read-1"></script>
+<script src="js/firebase-sync.js?v=admins-1"></script>
 <style>
   :root { --bg:#0f172a; --panel:#1e293b; --line:#334155; --txt:#e2e8f0; --mut:#94a3b8; --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; --acc:#38bdf8; }
   * { box-sizing:border-box; }
@@ -70,8 +70,8 @@
 
   <div class="out">
     <b>Modelo compartido</b>
-    <div class="hint" id="syncStatus">Lectura pública del modelo; solo la cuenta propietaria puede entrenar y modificarlo.</div>
-    <div class="row"><button id="btnSyncLogin" class="pri" type="button">Iniciar sesión como propietaria</button><button id="btnSyncLogout" type="button" hidden>Cerrar sesión</button></div>
+    <div class="hint" id="syncStatus">Lectura pública del modelo; solo las cuentas administradoras pueden entrenar y modificarlo.</div>
+    <div class="row"><button id="btnSyncLogin" class="pri" type="button">Iniciar sesión como administrador</button><button id="btnSyncLogout" type="button" hidden>Cerrar sesión</button></div>
   </div>
 
   <div class="stage" id="stage">
