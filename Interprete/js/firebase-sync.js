@@ -1,7 +1,10 @@
 /* Sincronización del modelo LSM entre navegadores, limitada a la cuenta autorizada. */
 'use strict';
 window.FirebaseSync = (() => {
-  const OWNER = 'miguelcruz15052@gmail.com';
+  const ADMINS = new Set([
+    'miguelcruz15052@gmail.com',
+    'susy00hv@gmail.com'
+  ]);
   const cfg = {
     apiKey: 'AIzaSyCVD90xhH2wtUIHjQn2KIgqeCIOGh3eE10',
     authDomain: 'interprete-lsm-compartido.firebaseapp.com',
@@ -73,12 +76,12 @@ window.FirebaseSync = (() => {
   }
   function attach(user) {
     if (ref) ref.off();
-    canWrite = !!user && user.email === OWNER;
+    canWrite = !!user && ADMINS.has(String(user.email || '').toLowerCase());
     ref = db.ref('modeloLSM/equipos');
     ref.on('value', snapshot => {
       ready = true; merge(snapshot);
       say(connected
-        ? (canWrite ? 'Conectado: modelo compartido actualizado. Puedes entrenar y modificarlo.' : 'Modelo compartido actualizado. Lectura pública; solo la cuenta propietaria puede modificarlo.')
+        ? (canWrite ? 'Conectado: modelo compartido actualizado. Puedes entrenar y modificarlo.' : 'Modelo compartido actualizado. Lectura pública; solo las cuentas administradoras pueden modificarlo.')
         : 'Sin internet: se muestra la última copia guardada de este modelo.');
       // Publica el entrenamiento local anterior al primer inicio de sesión.
       const mine = snapshot.child(clientId).val();
