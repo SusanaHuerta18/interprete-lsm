@@ -470,7 +470,7 @@ loadModel().then(() => FirebaseSync.init(knn, data => {
   $('btnSyncLogin').hidden = !!status.signedIn;
   $('btnSyncLogout').hidden = !status.signedIn;
   ['btnRec','btnDelLabel','btnDelAll','btnImport'].forEach(id => { $(id).disabled = !status.canWrite; });
-  if (!status.canWrite) $('btnRec').title = 'Solo la cuenta propietaria puede modificar el modelo compartido.';
+  if (!status.canWrite) $('btnRec').title = 'Solo las cuentas administradoras pueden modificar el modelo compartido.';
 }));
 $('btnSyncLogin').onclick = () => FirebaseSync.signIn().catch(e => log('Inicio de sesión: ' + e.message));
 $('btnSyncLogout').onclick = () => FirebaseSync.signOut();
