@@ -69,9 +69,9 @@
   </div>
 
   <div class="out">
-    <b>Entrenamiento compartido</b>
-    <div class="hint" id="syncStatus">Tus ejemplos se guardan en este dispositivo. Inicia sesión para sincronizarlos.</div>
-    <div class="row"><button id="btnSyncLogin" class="pri" type="button">Iniciar sesión con Google</button><button id="btnSyncLogout" type="button" hidden>Cerrar sesión</button></div>
+    <b>Modelo compartido</b>
+    <div class="hint" id="syncStatus">Lectura pública del modelo; solo la cuenta propietaria puede entrenar y modificarlo.</div>
+    <div class="row"><button id="btnSyncLogin" class="pri" type="button">Iniciar sesión como propietaria</button><button id="btnSyncLogout" type="button" hidden>Cerrar sesión</button></div>
   </div>
 
   <div class="stage" id="stage">
@@ -128,15 +128,15 @@
       <p class="hint">1) Toca una letra · 2) pulsa <b>Grabar</b> · 3) haz la seña (las marcadas con ↻ llevan movimiento: repítelo varias veces) · graba ~40 ejemplos por letra, moviendo un poco la mano (distancia, giro) para que generalice.</p>
       <div class="grid" id="grid"></div>
       <div class="row">
-        <button id="btnRec" class="pri">● Grabar <span id="recLabel">A</span> (3 s)</button>
-        <button id="btnDelLabel">Borrar ejemplos de la letra</button>
+        <button id="btnRec" class="pri" disabled>● Grabar <span id="recLabel">A</span> (3 s)</button>
+        <button id="btnDelLabel" disabled>Borrar ejemplos de la letra</button>
       </div>
       <div class="row">
         <button id="btnEval">Evaluar precisión</button>
         <button id="btnExport">⬇ Exportar modelo</button>
-        <label style="flex:0"><button id="btnImport">⬆ Importar</button></label>
+        <label style="flex:0"><button id="btnImport" disabled>⬆ Importar</button></label>
         <input type="file" id="fileImp" accept=".json,application/json" hidden>
-        <button id="btnDelAll">Borrar todo</button>
+        <button id="btnDelAll" disabled>Borrar todo</button>
       </div>
       <div id="evalOut" class="hint"></div>
     </div>
@@ -469,6 +469,8 @@ loadModel().then(() => FirebaseSync.init(knn, data => {
   $('syncStatus').textContent = status.text;
   $('btnSyncLogin').hidden = !!status.signedIn;
   $('btnSyncLogout').hidden = !status.signedIn;
+  ['btnRec','btnDelLabel','btnDelAll','btnImport'].forEach(id => { $(id).disabled = !status.canWrite; });
+  if (!status.canWrite) $('btnRec').title = 'Solo la cuenta propietaria puede modificar el modelo compartido.';
 }));
 $('btnSyncLogin').onclick = () => FirebaseSync.signIn().catch(e => log('Inicio de sesión: ' + e.message));
 $('btnSyncLogout').onclick = () => FirebaseSync.signOut();

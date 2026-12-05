@@ -5,7 +5,7 @@ Incluye caché offline para la aplicación y los recursos MediaPipe usados desde
 
 ANTES DE LA PRESENTACIÓN
 1. Publica el contenido de esta carpeta dentro de la carpeta Interprete del repositorio GitHub Pages.
-2. En cada dispositivo, abre la URL HTTPS de la aplicación con internet e inicia sesión con `miguelcruz15052@gmail.com` para habilitar el entrenamiento compartido.
+2. Cualquier persona podrá abrir la página para consultar el modelo compartido. Solo la propietaria inicia sesión con `miguelcruz15052@gmail.com` para entrenar y modificarlo.
 3. Pulsa “Preparar modo sin internet” y sigue el mensaje. Inicia la cámara y espera a que aparezcan los puntos; así se guardan MediaPipe y Firebase para uso posterior sin red.
 4. Entrena con conexión al menos una vez y espera el aviso “Conectado: ejemplos compartidos actualizados”. Los ejemplos numéricos se comparten automáticamente con los otros dispositivos de esa cuenta.
 5. Para una prueba offline, activa modo avión. La app conserva el último modelo descargado; cualquier nuevo entrenamiento queda guardado en ese dispositivo y se sincroniza al recuperar conexión.
@@ -14,7 +14,7 @@ ANTES DE LA PRESENTACIÓN
 NOTAS
 - Se necesita conexión una vez para abrir la versión publicada y guardar sus recursos. Esta versión está hecha para funcionar sin red después de esa preparación.
 - La caché offline incluye la app, MediaPipe, Firebase y el último modelo compartido descargado.
-- Firebase usa la cuenta Google indicada y solo guarda puntos numéricos de la mano. No se envían video ni imágenes.
+- Firebase permite que cualquier visitante lea los puntos numéricos de las señas guardadas; solo la cuenta Google indicada puede escribir o modificarlos. No se envían video ni imágenes.
 - El modelo compartido requiere internet para actualizarse; sin red se reconoce con la copia local y el entrenamiento nuevo se pone en cola en ese navegador.
 - WebUSB/Arduino requiere Chrome Android, un adaptador OTG y permisos del dispositivo. El modo offline no elimina la necesidad del OTG.
 - La página debe conservar la misma URL HTTPS y ruta para poder usar su caché offline.
