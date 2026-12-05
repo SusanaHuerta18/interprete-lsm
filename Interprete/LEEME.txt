@@ -1,0 +1,24 @@
+INTÉRPRETE LSM: PREPARAR PARA USO SIN INTERNET
+
+Esta carpeta es una copia de preparación; no cambia el proyecto original de OneDrive ni GitHub.
+Incluye caché offline para la aplicación y los recursos MediaPipe usados desde jsDelivr.
+
+ANTES DE LA PRESENTACIÓN
+1. Publica el contenido de esta carpeta dentro de la carpeta Interprete del repositorio GitHub Pages.
+2. En cada dispositivo, abre la URL HTTPS de la aplicación con internet e inicia sesión con `miguelcruz15052@gmail.com` para habilitar el entrenamiento compartido.
+3. Pulsa “Preparar modo sin internet” y sigue el mensaje. Inicia la cámara y espera a que aparezcan los puntos; así se guardan MediaPipe y Firebase para uso posterior sin red.
+4. Entrena con conexión al menos una vez y espera el aviso “Conectado: ejemplos compartidos actualizados”. Los ejemplos numéricos se comparten automáticamente con los otros dispositivos de esa cuenta.
+5. Para una prueba offline, activa modo avión. La app conserva el último modelo descargado; cualquier nuevo entrenamiento queda guardado en ese dispositivo y se sincroniza al recuperar conexión.
+6. En Android, descarga una voz en español para uso sin conexión en Ajustes > Sistema > Idiomas/Texto a voz (los nombres varían por teléfono).
+
+NOTAS
+- Se necesita conexión una vez para abrir la versión publicada y guardar sus recursos. Esta versión está hecha para funcionar sin red después de esa preparación.
+- La caché offline incluye la app, MediaPipe, Firebase y el último modelo compartido descargado.
+- Firebase usa la cuenta Google indicada y solo guarda puntos numéricos de la mano. No se envían video ni imágenes.
+- El modelo compartido requiere internet para actualizarse; sin red se reconoce con la copia local y el entrenamiento nuevo se pone en cola en ese navegador.
+- WebUSB/Arduino requiere Chrome Android, un adaptador OTG y permisos del dispositivo. El modo offline no elimina la necesidad del OTG.
+- La página debe conservar la misma URL HTTPS y ruta para poder usar su caché offline.
+- Prueba en modo avión con anticipación; los navegadores pueden borrar datos guardados si se limpia el almacenamiento del sitio.
+
+IMPORTANTE SOBRE EL RECONOCIMIENTO
+El clasificador incluido es k-NN. Los dispositivos comparten los ejemplos que se entrenen con la misma cuenta. Antes de presentar, abre la app con internet, inicia sesión y espera a que termine de sincronizar; luego prueba el modo avión y confirma que las señas entrenadas se reconocen.

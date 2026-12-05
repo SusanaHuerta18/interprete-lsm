@@ -11,6 +11,10 @@
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1675466124/drawing_utils.js" crossorigin="anonymous"></script>
 <script src="js/usbserial.js"></script>
 <script src="js/clasificador.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-database-compat.js"></script>
+<script src="js/firebase-sync.js"></script>
 <style>
   :root { --bg:#0f172a; --panel:#1e293b; --line:#334155; --txt:#e2e8f0; --mut:#94a3b8; --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; --acc:#38bdf8; }
   * { box-sizing:border-box; }
@@ -62,6 +66,12 @@
     <b>Preparación para uso sin internet</b>
     <div class="hint" id="offlineStatus">Abre esta app con internet, inicia la cámara y espera a que aparezcan los puntos de la mano. Después recarga la página una vez para guardar los recursos externos.</div>
     <div class="row"><button id="btnOffline" type="button">Preparar modo sin internet</button></div>
+  </div>
+
+  <div class="out">
+    <b>Entrenamiento compartido</b>
+    <div class="hint" id="syncStatus">Tus ejemplos se guardan en este dispositivo. Inicia sesión para sincronizarlos.</div>
+    <div class="row"><button id="btnSyncLogin" class="pri" type="button">Iniciar sesión con Google</button><button id="btnSyncLogout" type="button" hidden>Cerrar sesión</button></div>
   </div>
 
   <div class="stage" id="stage">
@@ -283,9 +293,10 @@ log('WebUSB ' + (UsbSerial.supported ? 'disponible' : 'NO disponible') + ' · ' 
 const knn = new LSM.KnnLSM();
 const feat = new LSM.Featurizer();
 function applyModelSettings() { knn.threshold = S.thr; knn.motionWeight = S.mot; }
-function saveModel() {
+function saveModel(skipCloud) {
   try { localStorage.setItem('lsm.modelo', JSON.stringify(knn.toJSON())); }
   catch (e) { log('No se pudo guardar el modelo en el navegador: ' + e.message + ' (exporta el JSON).'); }
+  if (!skipCloud && window.FirebaseSync) FirebaseSync.flush();
 }
 async function loadModel() {
   const local = localStorage.getItem('lsm.modelo');
@@ -317,8 +328,8 @@ $('btnRec').onclick = () => {
   recUntil = recCountdown + 3000;
   feat.reset();
 };
-$('btnDelLabel').onclick = () => { if (confirm('¿Borrar los ejemplos de ' + trainLabel + '?')) { knn.clear(trainLabel); saveModel(); buildGrid(); } };
-$('btnDelAll').onclick = () => { if (confirm('¿Borrar TODO el modelo?')) { knn.clear(); saveModel(); buildGrid(); } };
+$('btnDelLabel').onclick = () => { if (confirm('¿Borrar tus ejemplos guardados de ' + trainLabel + '? Los de otros dispositivos se conservan.')) FirebaseSync.clearOwn(trainLabel); };
+$('btnDelAll').onclick = () => { if (confirm('¿Borrar tus ejemplos de este dispositivo? Los de otros dispositivos se conservan.')) FirebaseSync.clearOwn(); };
 $('btnEval').onclick = () => {
   $('evalOut').textContent = 'Evaluando…';
   setTimeout(() => {
@@ -338,7 +349,7 @@ $('btnExport').onclick = () => {
 };
 $('btnImport').onclick = () => $('fileImp').click();
 $('fileImp').onchange = async e => {
-  try { knn.load(JSON.parse(await e.target.files[0].text())); saveModel(); buildGrid(); log(`Importados ${knn.size} ejemplos.`); }
+  try { const imported = JSON.parse(await e.target.files[0].text()); knn.load(imported); FirebaseSync.replaceOwn(imported.data || {}); saveModel(); buildGrid(); log(`Importados ${knn.size} ejemplos.`); }
   catch (err) { log('Importar: ' + err.message); }
 };
 
@@ -420,6 +431,7 @@ function onResults(res) {
       $('meta').textContent = 'prepárate: ' + (LSM.ESPECIALES[trainLabel] || trainLabel);
     } else {
       knn.add(trainLabel, vec);
+      if (window.FirebaseSync) FirebaseSync.capture(trainLabel, vec);
       $('badge').textContent = '●' + (LSM.ESPECIALES[trainLabel] ? '' : trainLabel);
       $('meta').textContent = `grabando ${knn.count(trainLabel)} ejemplos`;
       $('bar').style.width = (100 * (1 - (recUntil - now) / 3000)) + '%';
@@ -450,7 +462,16 @@ function onResults(res) {
 }
 
 render();
-loadModel();
+loadModel().then(() => FirebaseSync.init(knn, data => {
+  const model = knn.toJSON(); model.data = data;
+  knn.load(model); saveModel(true); buildGrid();
+}, status => {
+  $('syncStatus').textContent = status.text;
+  $('btnSyncLogin').hidden = !!status.signedIn;
+  $('btnSyncLogout').hidden = !status.signedIn;
+}));
+$('btnSyncLogin').onclick = () => FirebaseSync.signIn().catch(e => log('Inicio de sesión: ' + e.message));
+$('btnSyncLogout').onclick = () => FirebaseSync.signOut();
 
 /* ===================== Preparación sin conexión ===================== */
 const offlineStatus = $('offlineStatus');

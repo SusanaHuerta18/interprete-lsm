@@ -1,8 +1,8 @@
 /* Offline cache for the LSM interpreter. Keep APP_CACHE versioned when files change. */
 'use strict';
 
-const APP_CACHE = 'interprete-lsm-v1';
-const CDN_CACHE = 'interprete-lsm-cdn-v1';
+const APP_CACHE = 'interprete-lsm-v2';
+const CDN_CACHE = 'interprete-lsm-cdn-v2';
 const scopeUrl = new URL(self.registration.scope);
 const appFiles = [
   './',
@@ -10,6 +10,7 @@ const appFiles = [
   './manifest.webmanifest',
   './js/usbserial.js',
   './js/clasificador.js',
+  './js/firebase-sync.js',
   './icon.svg'
 ].map(path => new URL(path, scopeUrl).href);
 
@@ -34,7 +35,7 @@ self.addEventListener('fetch', event => {
 
   const url = new URL(request.url);
   const sameOrigin = url.origin === self.location.origin;
-  const supportedCdn = url.hostname === 'cdn.jsdelivr.net';
+  const supportedCdn = url.hostname === 'cdn.jsdelivr.net' || url.hostname === 'www.gstatic.com';
   if (!sameOrigin && !supportedCdn) return;
 
   event.respondWith((async () => {
