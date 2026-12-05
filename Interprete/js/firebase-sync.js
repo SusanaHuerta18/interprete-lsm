@@ -17,9 +17,9 @@ window.FirebaseSync = (() => {
     const id = (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
     localStorage.setItem(CLIENT_KEY, id); return id;
   })();
-  let db, ref, own = {}, onModels = () => {}, onStatus = () => {}, connected = false, ready = false, timer;
+  let db, ref, own = {}, onModels = () => {}, onStatus = () => {}, connected = false, ready = false, canWrite = false, timer;
 
-  function say(text, signedIn = false) { onStatus({ text, signedIn }); }
+  function say(text) { onStatus({ text, signedIn: canWrite, canWrite }); }
   function readOwn() {
     try {
       const saved = localStorage.getItem(OWN_KEY);
@@ -65,30 +65,30 @@ window.FirebaseSync = (() => {
     clearTimeout(timer); timer = setTimeout(upload, 600);
   }
   async function upload() {
-    if (!ref || !connected || !navigator.onLine) return;
+    if (!ref || !canWrite || !connected || !navigator.onLine) return;
     try {
       await ref.child(clientId).set({ data: own, updatedAt: firebase.database.ServerValue.TIMESTAMP });
       say('Conectado: entrenamiento guardado y compartido con tu cuenta.', true);
     } catch (e) { say('No se pudo sincronizar ahora. El entrenamiento quedó guardado aquí y se reintentará al conectar.', true); console.warn(e); }
   }
   function attach(user) {
-    if (user.email !== OWNER) {
-      firebase.auth().signOut();
-      say(`Esta cuenta no tiene acceso. Inicia con ${OWNER}.`);
-      return;
-    }
+    if (ref) ref.off();
+    canWrite = !!user && user.email === OWNER;
     ref = db.ref('modeloLSM/equipos');
     ref.on('value', snapshot => {
       ready = true; merge(snapshot);
-      say(connected ? 'Conectado: ejemplos compartidos actualizados.' : 'Sin internet: se muestra el último modelo compartido guardado.', true);
+      say(connected
+        ? (canWrite ? 'Conectado: modelo compartido actualizado. Puedes entrenar y modificarlo.' : 'Modelo compartido actualizado. Lectura pública; solo la cuenta propietaria puede modificarlo.')
+        : 'Sin internet: se muestra la última copia guardada de este modelo.');
       // Publica el entrenamiento local anterior al primer inicio de sesión.
       const mine = snapshot.child(clientId).val();
       if (!mine && Object.values(own).some(a => a.length)) upload();
     }, error => {
       connected = false;
-      say('Sin conexión al servidor. Se conserva el último modelo guardado en este dispositivo.', true);
+      say('No se pudo leer Firebase. Se conserva el último modelo guardado en este dispositivo.');
       console.warn('Firebase:', error);
     });
+    if (!canWrite) say('Conectando al modelo compartido en modo lectura…');
   }
   function init(knn, modelsChanged, statusChanged) {
     onModels = modelsChanged; onStatus = statusChanged; readOwn();
@@ -101,21 +101,22 @@ window.FirebaseSync = (() => {
       db.ref('.info/connected').on('value', snap => {
         connected = snap.val() === true;
         if (connected && ready) upload();
-        if (!connected && firebase.auth().currentUser) say('Sin internet: entrenamiento guardado en este dispositivo; se sincronizará al reconectar.', true);
+        if (!connected && firebase.auth().currentUser && canWrite) say('Sin internet: los cambios quedan guardados aquí y se sincronizarán al reconectar.');
       });
       firebase.auth().onAuthStateChanged(user => {
-        if (user) attach(user);
-        else { if (ref) ref.off(); ref = null; ready = false; say('Inicia sesión con tu cuenta Google para sincronizar entre dispositivos.'); }
+        attach(user);
       });
     } catch (e) { say('No se pudo iniciar la sincronización: ' + e.message); console.warn(e); }
   }
   function capture(label, vector) {
+    if (!canWrite) return;
     own[label] ||= [];
     own[label].push(vector.map(v => Math.round(v * 1000) / 1000));
     if (own[label].length > 80) own[label].splice(Math.floor(Math.random() * own[label].length), 1);
     queueUpload();
   }
   function clearOwn(label) {
+    if (!canWrite) return;
     const removed = cloneData(own);
     if (label) delete own[label]; else own = {};
     const cached = JSON.parse(localStorage.getItem('lsm.modelo') || '{"data":{}}');
@@ -129,6 +130,7 @@ window.FirebaseSync = (() => {
     queueUpload();
   }
   function replaceOwn(data) {
+    if (!canWrite) return;
     own = cloneData(data);
     queueUpload();
   }
